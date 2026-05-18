@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能助手是怎么工作的——从意图识别到流程推荐</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --blue: #1a56db;
+    --blue-light: #e8f0fe;
+    --blue-mid: #4f81f4;
+    --green: #0d7a4e;
+    --green-light: #e6f4ee;
+    --amber: #b45309;
+    --amber-light: #fef3e2;
+    --gray: #374151;
+    --gray-light: #f9fafb;
+    --gray-mid: #e5e7eb;
+    --text: #111827;
+    --text-secondary: #6b7280;
+    --white: #ffffff;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    background: #f3f6fc;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  .header {
+    background: linear-gradient(135deg, #1a56db 0%, #2d6ef7 60%, #4f81f4 100%);
+    padding: 48px 0 40px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .header::before {
+    content: '';
+    position: absolute;
+    top: -60px; right: -60px;
+    width: 240px; height: 240px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+  }
+  .header::after {
+    content: '';
+    position: absolute;
+    bottom: -80px; left: -40px;
+    width: 200px; height: 200px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.04);
+  }
+  .header-tag {
+    display: inline-block;
+    background: rgba(255,255,255,0.15);
+    color: rgba(255,255,255,0.9);
+    font-size: 12px;
+    padding: 4px 14px;
+    border-radius: 20px;
+    margin-bottom: 16px;
+    letter-spacing: 0.05em;
+  }
+  .header h1 {
+    color: #fff;
+    font-size: 26px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    position: relative;
+    z-index: 1;
+  }
+  .header p {
+    color: rgba(255,255,255,0.8);
+    font-size: 14px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .container {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 40px 24px;
+  }
+
+  .section { margin-bottom: 36px; }
+  .section-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title .num {
+    width: 28px; height: 28px;
+    background: var(--blue);
+    color: #fff;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  /* ── NEW FLOW ── */
+  .flow-wrap {
+    background: var(--white);
+    border-radius: var(--radius);
+    border: 1px solid var(--gray-mid);
+    padding: 24px 20px;
+  }
+  .flow-top {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin-bottom: 20px;
+  }
+  .flow-box {
+    text-align: center;
+    padding: 14px 20px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--gray-mid);
+    background: var(--gray-light);
+    min-width: 120px;
+  }
+  .flow-box.highlight {
+    background: var(--blue-light);
+    border-color: var(--blue-mid);
+  }
+  .flow-box .ficon { font-size: 22px; margin-bottom: 4px; }
+  .flow-box .flabel { font-weight: 700; font-size: 13px; }
+  .flow-box .fsub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+  .flow-arrow {
+    padding: 0 12px;
+    color: var(--text-secondary);
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .flow-split {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    position: relative;
+  }
+  .flow-split::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 1px;
+    height: 100%;
+    background: var(--gray-mid);
+  }
+  .split-side {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .split-label {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 12px;
+    border-radius: 10px;
+    letter-spacing: 0.04em;
+  }
+  .split-label.blue { background: var(--blue); color: #fff; }
+  .split-label.green { background: var(--green); color: #fff; }
+  .split-box {
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--gray-mid);
+    text-align: center;
+  }
+  .split-box.blue-box { background: var(--blue-light); border-color: var(--blue-mid); }
+  .split-box.green-box { background: var(--green-light); border-color: #6fcba3; }
+  .split-box .sicon { font-size: 20px; margin-bottom: 4px; }
+  .split-box .slabel { font-weight: 700; font-size: 13px; margin-bottom: 3px; }
+  .split-box .sdesc { font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
+  .down-arrow {
+    font-size: 16px;
+    color: var(--text-secondary);
+  }
+
+  .flow-merge {
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px dashed var(--gray-mid);
+  }
+  .merge-box {
+    text-align: center;
+    padding: 14px 32px;
+    border-radius: var(--radius-sm);
+    background: #fef3e2;
+    border: 1px solid #fcd34d;
+    min-width: 200px;
+  }
+  .merge-box .micon { font-size: 22px; margin-bottom: 4px; }
+  .merge-box .mlabel { font-weight: 700; font-size: 14px; color: var(--amber); }
+  .merge-box .mdesc { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .concept-card {
+    background: var(--white);
+    border-radius: var(--radius);
+    border: 1px solid var(--gray-mid);
+    overflow: hidden;
+  }
+  .concept-card-header {
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .concept-card-header .icon {
+    width: 36px; height: 36px;
+    border-radius: var(--radius-sm);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .concept-card-header .title { font-weight: 700; font-size: 14px; }
+  .concept-card-header .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 6px;
+    font-weight: 500;
+  }
+  .concept-card-body {
+    padding: 14px 18px 18px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--gray-mid);
+    line-height: 1.7;
+  }
+  .concept-card-body .highlight {
+    display: block;
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .relation-box {
+    background: var(--white);
+    border-radius: var(--radius);
+    border: 1px solid var(--gray-mid);
+    overflow: hidden;
+  }
+  .relation-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--gray-mid);
+  }
+  .relation-row:last-child { border-bottom: none; }
+  .rel-icon {
+    width: 40px; height: 40px;
+    border-radius: var(--radius-sm);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .rel-content { flex: 1; }
+  .rel-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .rel-desc { font-size: 13px; color: var(--text-secondary); }
+
+  .example-box {
+    background: var(--white);
+    border-radius: var(--radius);
+    border: 1px solid var(--gray-mid);
+    overflow: hidden;
+  }
+  .example-header {
+    background: var(--blue);
+    color: #fff;
+    padding: 14px 20px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .example-body { padding: 20px; }
+  .ex-row {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    margin-bottom: 14px;
+  }
+  .ex-row:last-child { margin-bottom: 0; }
+  .ex-num {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: var(--blue-light);
+    color: var(--blue);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .ex-text { flex: 1; font-size: 13px; line-height: 1.6; }
+  .ex-text strong { color: var(--blue); }
+
+  .mockup-wrap {
+    background: var(--white);
+    border-radius: var(--radius);
+    border: 1px solid var(--gray-mid);
+    overflow: hidden;
+  }
+  .mockup-label {
+    padding: 10px 16px;
+    background: var(--gray-light);
+    border-bottom: 1px solid var(--gray-mid);
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  .mockup { display: flex; height: 320px; }
+  .mockup-left {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--gray-mid);
+  }
+  .mockup-right {
+    width: 240px;
+    display: flex;
+    flex-direction: column;
+    background: var(--gray-light);
+  }
+  .m-header {
+    padding: 8px 14px;
+    font-weight: 700;
+    font-size: 12px;
+    border-bottom: 1px solid var(--gray-mid);
+    background: var(--white);
+  }
+  .m-chat {
+    flex: 1; padding: 12px;
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+  }
+  .m-msg {
+    max-width: 78%; padding: 7px 11px;
+    border-radius: 10px; font-size: 12px; line-height: 1.5;
+  }
+  .m-msg.customer {
+    background: var(--blue-light); color: #1a3a8f;
+    align-self: flex-start; border-radius: 3px 10px 10px 10px;
+  }
+  .m-msg.agent {
+    background: var(--gray-mid);
+    align-self: flex-end; border-radius: 10px 3px 10px 10px;
+  }
+  .m-intent-bar {
+    padding: 7px 14px; background: #fef9e7;
+    border-top: 1px solid #fde68a;
+    font-size: 11px; color: var(--amber);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .m-intent-tag {
+    background: var(--blue); color: #fff;
+    padding: 2px 8px; border-radius: 8px;
+    font-size: 11px; font-weight: 500;
+  }
+  .m-tabs { display: flex; border-bottom: 1px solid var(--gray-mid); }
+  .m-tab {
+    flex: 1; padding: 7px 4px; text-align: center;
+    font-size: 11px; color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+  }
+  .m-tab.active { color: var(--blue); border-bottom-color: var(--blue); font-weight: 700; }
+  .m-content { flex: 1; padding: 10px; overflow: hidden; }
+  .m-step-box {
+    background: var(--white); border-radius: var(--radius-sm);
+    border: 1px solid var(--gray-mid); padding: 10px; margin-bottom: 8px;
+  }
+  .m-step-title { font-weight: 700; font-size: 11px; color: var(--blue); margin-bottom: 6px; }
+  .m-step-item { display: flex; gap: 6px; margin-bottom: 5px; font-size: 11px; align-items: flex-start; }
+  .m-step-num {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--blue); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; flex-shrink: 0;
+  }
+  .m-branch { margin-left: 22px; margin-top: 3px; }
+  .m-branch-item {
+    font-size: 10px; padding: 2px 6px; margin-bottom: 2px;
+    border-left: 2px solid var(--gray-mid); color: var(--text-secondary);
+  }
+  .m-branch-item.active {
+    border-color: var(--blue); color: var(--blue);
+    background: var(--blue-light); border-radius: 0 3px 3px 0;
+  }
+  .m-article {
+    background: var(--white); border-radius: var(--radius-sm);
+    border: 1px solid var(--gray-mid); padding: 8px 10px;
+  }
+  .m-article-tag {
+    font-size: 10px; background: var(--green-light); color: var(--green);
+    padding: 1px 6px; border-radius: 6px; display: inline-block; margin-bottom: 4px;
+  }
+  .m-article-title { font-size: 11px; font-weight: 700; margin-bottom: 3px; }
+  .m-article-body { font-size: 10px; color: var(--text-secondary); line-height: 1.4; margin-bottom: 6px; }
+  .m-article-btns { display: flex; gap: 4px; }
+  .m-btn {
+    font-size: 10px; padding: 2px 8px; border-radius: 4px;
+    border: 1px solid var(--gray-mid); background: var(--white); cursor: pointer;
+  }
+  .m-btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+  .callout {
+    background: var(--blue-light);
+    border-left: 4px solid var(--blue);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    padding: 14px 18px;
+    font-size: 13px; color: #1a3a8f; line-height: 1.7; margin-top: 8px;
+  }
+  .callout strong { color: var(--blue); }
+
+  .footer {
+    text-align: center; padding: 24px;
+    font-size: 12px; color: var(--text-secondary);
+    border-top: 1px solid var(--gray-mid);
+    background: var(--white); margin-top: 40px;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .section { animation: fadeUp 0.5s ease both; }
+  .section:nth-child(1) { animation-delay: 0.05s; }
+  .section:nth-child(2) { animation-delay: 0.12s; }
+  .section:nth-child(3) { animation-delay: 0.19s; }
+  .section:nth-child(4) { animation-delay: 0.26s; }
+  .section:nth-child(5) { animation-delay: 0.33s; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-tag">酒店员工工作台 · 知识助手项目</div>
+  <h1>智能助手是怎么工作的</h1>
+  <p>从意图识别到流程推荐——执行参考说明</p>
+</div>
+
+<div class="container">
+
+  <!-- 一、整体流程 -->
+  <div class="section">
+    <div class="section-title">
+      <span class="num">1</span>整体运作流程
+    </div>
+    <div class="flow-wrap">
+
+      <!-- 顶部：客人发消息 → 系统识别意图 -->
+      <div class="flow-top">
+        <div class="flow-box">
+          <div class="ficon">💬</div>
+          <div class="flabel">客人发消息</div>
+          <div class="fsub">「我想取消订单」</div>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box highlight">
+          <div class="ficon">🎯</div>
+          <div class="flabel">系统识别意图</div>
+          <div class="fsub">订单取消与退款</div>
+        </div>
+        <div class="flow-arrow">↓</div>
+        <div style="font-size:12px;color:var(--blue);font-weight:700;padding:8px 12px;background:var(--blue-light);border-radius:var(--radius-sm);border:1px dashed var(--blue-mid)">
+          两路同时召回
+        </div>
+      </div>
+
+      <!-- 分叉：两路并行 -->
+      <div class="flow-split">
+        <div class="split-side">
+          <div class="split-label blue">第一路</div>
+          <div class="split-box blue-box">
+            <div class="sicon">🗺️</div>
+            <div class="slabel">逻辑树</div>
+            <div class="sdesc">按流程路径展示判断步骤<br>引导客服一步步处理</div>
+          </div>
+          <div class="down-arrow">↓</div>
+          <div class="split-box blue-box">
+            <div class="slabel" style="font-size:12px">展示给客服</div>
+            <div class="sdesc">判断订单状态 → 判断取消原因 → 告知费用</div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;padding-top:36px;color:var(--text-secondary);font-size:20px;font-weight:700">+</div>
+
+        <div class="split-side">
+          <div class="split-label green">第二路</div>
+          <div class="split-box green-box">
+            <div class="sicon">📚</div>
+            <div class="slabel">知识库文章匹配</div>
+            <div class="sdesc">算法从已绑定文章中<br>匹配最相关的内容</div>
+          </div>
+          <div class="down-arrow">↓</div>
+          <div class="split-box green-box">
+            <div class="slabel" style="font-size:12px">推荐给客服</div>
+            <div class="sdesc">取消订单操作指引<br>（含阶梯取消）</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 汇合：客服看到结果 -->
+      <div class="flow-merge">
+        <div class="merge-box">
+          <div class="micon">✅</div>
+          <div class="mlabel">客服同时看到两路内容</div>
+          <div class="mdesc">直接参考回复客人，无需自己翻服务宝典</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 二、两个核心概念 -->
+  <div class="section">
+    <div class="section-title">
+      <span class="num">2</span>两个核心概念
+    </div>
+    <div class="two-col">
+      <div class="concept-card">
+        <div class="concept-card-header" style="background:#e8f0fe">
+          <div class="icon" style="background:#c7d9fc">📌</div>
+          <div>
+            <div class="title">意图绑定<span class="badge" style="background:#1a56db;color:#fff">入口</span></div>
+          </div>
+        </div>
+        <div class="concept-card-body">
+          流程负责人手动把意图和对应的服务宝典文章关联起来，告诉系统「这个意图触发时，可以去找哪些文章」。一个意图可以绑定多篇文章。
+          <span class="highlight" style="background:#e8f0fe;color:#1a56db">
+            绑定前：系统不知道推什么<br>
+            绑定后：系统有了候选文章范围
+          </span>
+        </div>
+      </div>
+      <div class="concept-card">
+        <div class="concept-card-header" style="background:#e6f4ee">
+          <div class="icon" style="background:#bbddd0">🗺️</div>
+          <div>
+            <div class="title">逻辑树<span class="badge" style="background:#0d7a4e;color:#fff">路径</span></div>
+          </div>
+        </div>
+        <div class="concept-card-body">
+          告诉系统（和客服）处理这个问题时应该按什么顺序判断、走哪条路，最终得出处理方案。
+          <span class="highlight" style="background:#e6f4ee;color:#0d7a4e">
+            取消场景示例：<br>
+            判断订单状态 → 判断取消原因 → 告知费用
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 三、两者关系 -->
+  <div class="section">
+    <div class="section-title">
+      <span class="num">3</span>两者的关系
+    </div>
+    <div class="relation-box">
+      <div class="relation-row">
+        <div class="rel-icon" style="background:#e8f0fe">📌</div>
+        <div class="rel-content">
+          <div class="rel-title">意图绑定 → 划定候选范围</div>
+          <div class="rel-desc">把所有和「取消」相关的服务宝典文章都绑进来，给算法提供一个候选池。文章绑得越准、质量越好，后续推荐越准确。</div>
+        </div>
+      </div>
+      <div class="relation-row">
+        <div class="rel-icon" style="background:#fef3e2">🔍</div>
+        <div class="rel-content">
+          <div class="rel-title">算法模型 → 从候选范围里精准匹配</div>
+          <div class="rel-desc">从绑定的文章里，根据当前对话的具体内容，匹配出最相关的那篇推给客服，不是把所有文章都推出去。</div>
+        </div>
+      </div>
+      <div class="relation-row">
+        <div class="rel-icon" style="background:#e6f4ee">🗺️</div>
+        <div class="rel-content">
+          <div class="rel-title">逻辑树 → 与知识库文章并行展示</div>
+          <div class="rel-desc">两路同时召回，同时展示给客服——逻辑树引导判断路径，知识库文章提供具体内容参考，互相补充。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 四、模拟界面 -->
+  <div class="section">
+    <div class="section-title">
+      <span class="num">4</span>客服实际看到的界面
+    </div>
+    <div class="mockup-wrap">
+      <div class="mockup-label">📱 模拟客服工作台 · 左边：对话窗口，右边：智能助手面板（两路内容同时展示）</div>
+      <div class="mockup">
+        <div class="mockup-left">
+          <div class="m-header">客人会话 · 张三</div>
+          <div class="m-chat">
+            <div style="font-size:11px;color:#9ca3af;margin-bottom:2px">客人</div>
+            <div class="m-msg customer">你好，我想取消我的订单</div>
+            <div style="font-size:11px;color:#9ca3af;margin-bottom:2px;text-align:right">客服（我）</div>
+            <div class="m-msg agent">您好，请问您的订单号是多少？</div>
+            <div style="font-size:11px;color:#9ca3af;margin-bottom:2px">客人</div>
+            <div class="m-msg customer">订单号 XT2026031900123，临时有事去不了了</div>
+          </div>
+          <div class="m-intent-bar">
+            系统识别意图：<span class="m-intent-tag">订单取消与退款</span>
+            <span style="font-size:10px">← 两路召回，右侧已更新</span>
+          </div>
+        </div>
+        <div class="mockup-right">
+          <div class="m-header">智能助手</div>
+          <div class="m-tabs">
+            <div class="m-tab active">推荐流程</div>
+            <div class="m-tab">知识库</div>
+            <div class="m-tab">联网</div>
+          </div>
+          <div class="m-content">
+            <div class="m-step-box">
+              <div class="m-step-title">🗺️ 逻辑树：取消处理流程</div>
+              <div class="m-step-item">
+                <div class="m-step-num">1</div>
+                <div>
+                  <strong style="font-size:11px">判断订单状态</strong>
+                  <div class="m-branch">
+                    <div class="m-branch-item active">✓ 已确认 → 下一步</div>
+                    <div class="m-branch-item">未确认 → 直接取消</div>
+                  </div>
+                </div>
+              </div>
+              <div class="m-step-item">
+                <div class="m-step-num">2</div>
+                <div>
+                  <strong style="font-size:11px">判断取消原因</strong>
+                  <div class="m-branch">
+                    <div class="m-branch-item active">✓ 个人原因 → 查政策</div>
+                    <div class="m-branch-item">不可抗力 → 特殊通道</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="m-article">
+              <div class="m-article-tag">📚 知识库匹配文章</div>
+              <div class="m-article-title">取消订单操作指引（含阶梯取消）</div>
+              <div class="m-article-body">免费取消截止时间以订单详情页为准，超时取消按阶梯收费标准执行...</div>
+              <div class="m-article-btns">
+                <button class="m-btn primary">应用到输入框</button>
+                <button class="m-btn">复制</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 五、举例说明 -->
+  <div class="section">
+    <div class="section-title">
+      <span class="num">5</span>完整场景举例
+    </div>
+    <div class="example-box">
+      <div class="example-header">💬 场景：客人说「我想取消订单」</div>
+      <div class="example-body">
+        <div class="ex-row">
+          <div class="ex-num">1</div>
+          <div class="ex-text">系统识别意图为 <strong>「订单取消与退款」</strong>，智能助手面板自动弹出</div>
+        </div>
+        <div class="ex-row">
+          <div class="ex-num">2</div>
+          <div class="ex-text"><strong>第一路：逻辑树</strong> 同步展示判断路径——订单状态 → 取消原因 → 费用告知，引导客服一步步处理</div>
+        </div>
+        <div class="ex-row">
+          <div class="ex-num">3</div>
+          <div class="ex-text"><strong>第二路：知识库匹配</strong> 从已绑定的文章中推荐「取消订单操作指引（含阶梯取消）」给客服参考</div>
+        </div>
+        <div class="ex-row">
+          <div class="ex-num">4</div>
+          <div class="ex-text">客服同时看到两路内容，按逻辑树判断、参考文章内容，<strong>直接回复客人，无需自己翻服务宝典</strong></div>
+        </div>
+      </div>
+    </div>
+    <div class="callout">
+      💡 所以我们现在做的<strong>知识库整理和意图绑定工作</strong>，就是在给这套系统「装弹药」——文章质量越好、绑定越准，客服拿到的推荐就越准确，最终服务客人的效率和质量也越高。
+    </div>
+  </div>
+
+</div>
+
+<div class="footer">
+  酒店员工工作台知识助手（服务宝典）项目 · 内部参考文档 · 2026-03-19
+</div>
+
+</body>
+</html>
